@@ -2,7 +2,7 @@
 
 Jura Trace is a local-first desktop application for content verification and protection. It analyses still images for signs of manipulation, AI generation, or provenance tampering, and can embed cryptographic Content Credentials into files you own. All processing runs on your device. Nothing leaves your machine.
 
-Developed by [Juralabs Community Interest Company](https://juralabs.org) (UK CIC no. 17117467), Jura Trace is free and open-source under AGPL-3.0. It is built on the [C2PA open standard](https://c2pa.org) for content provenance, and has been awarded C2PA Validator Conformant status.
+Developed by [Juralabs Community Interest Company](https://juralabs.org) (UK CIC no. 17117467), Jura Trace is free and open-source under AGPL-3.0-or-later. It is built on the [C2PA open standard](https://c2pa.org) for content provenance, and has been awarded C2PA Validator Conformant status.
 
 ## Why this wiki exists
 
@@ -14,13 +14,13 @@ Jura Trace is built for three overlapping audiences. Cultural institutions, arch
 
 ## Local-first and private by design
 
-Jura Trace processes everything on your device. No image, metadata, or analysis result is ever sent to a remote server. There is no account system, no telemetry, and no cloud dependency. The application works fully offline after installation. This architecture is a deliberate design choice, not a convenience feature. Investigations, archival records, and provenance decisions often involve sensitive or unpublished material. Your files stay on your machine. The application's licence (AGPL-3.0) and its architecture can both be audited independently to confirm this.
+Jura Trace processes everything on your device. No image, metadata, or analysis result is ever sent to a remote server. There is no account system, no telemetry, and no cloud dependency. The application works fully offline after installation. This architecture is a deliberate design choice, not a convenience feature. Investigations, archival records, and provenance decisions often involve sensitive or unpublished material. Your files stay on your machine. The application's licence (AGPL-3.0-or-later) and its architecture can both be audited independently to confirm this.
 
 ## Key facts
 
 | | |
 |---|---|
-| Licence | AGPL-3.0-or-later |
+| Licence | AGPL-3.0-or-later-or-later |
 | Developer | Jura Labs CIC (UK, Companies House 17117467) |
 | C2PA Conformance | Validator Conformant, record ID `019d8d83-ed1c-787c-920c-8fad67b55cbe`, awarded 6 May 2026, spec 2.2 (JPEG, PNG, TIFF, WebP) |
 | CAI Membership | Content Authenticity Initiative Member since 28 May 2026 |
@@ -38,7 +38,7 @@ Jura Trace processes everything on your device. No image, metadata, or analysis 
 ### Coming soon
 
 - **Model Cards**: full training data documentation for GBM v4 and UnivFD v10onnx.
-- **Compliance**: local-first data governance, AGPL-3.0 licence obligations, and C2PA conformance statement.
+- **Compliance**: local-first data governance, AGPL-3.0-or-later licence obligations, and C2PA conformance statement.
 - **Continuity**: what happens to your protected assets if Jura Labs CIC ever ceases operations.
 - **How It Works**: a guided walkthrough of the verify and protect pipelines for non-technical readers.
 
