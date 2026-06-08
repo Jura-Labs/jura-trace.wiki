@@ -21,12 +21,12 @@ Jura Trace processes everything on your device. No image, metadata, or analysis 
 | | |
 |---|---|
 | Licence | AGPL-3.0-or-later |
-| Developer | Juralabs CIC (UK, Companies House 17117467) |
+| Developer | Jura Labs CIC (UK, Companies House 17117467) |
 | C2PA Conformance | Validator Conformant, record ID `019d8d83-ed1c-787c-920c-8fad67b55cbe`, awarded 6 May 2026, spec 2.2 (JPEG, PNG, TIFF, WebP) |
 | CAI Membership | Content Authenticity Initiative Member since 28 May 2026 |
 | Forensic detectors | 13 (10 automatic + 3 on-demand investigation tools) |
 | AI detection FP rate | GBM v4: 4.54% / UnivFD v10onnx: 3.87% (on held-out test set) |
-| Platforms | macOS, Windows, Linux |
+| Platforms | macOS (Apple Silicon), Windows (x64). Linux installer planned for a future release. |
 | Architecture | Local-first, no telemetry, no cloud calls |
 
 ## Pages in this wiki
@@ -39,12 +39,12 @@ Jura Trace processes everything on your device. No image, metadata, or analysis 
 
 - **Model Cards**: full training data documentation for GBM v4 and UnivFD v10onnx.
 - **Compliance**: local-first data governance, AGPL-3.0 licence obligations, and C2PA conformance statement.
-- **Continuity**: what happens to your protected assets if Juralabs CIC ever ceases operations.
+- **Continuity**: what happens to your protected assets if Jura Labs CIC ever ceases operations.
 - **How It Works**: a guided walkthrough of the verify and protect pipelines for non-technical readers.
 
 ## Download and install
 
-Installers for macOS, Windows, and Linux are available at [juralabs.org/download](https://juralabs.org/download).
+Installers for macOS (Apple Silicon) and Windows (x64) are available at [juralabs.org/download](https://juralabs.org/download). A Linux installer is planned for a future release.
 
 ## Source code
 
