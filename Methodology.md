@@ -2,7 +2,7 @@
 
 Jura Trace uses multiple independent forensic detectors to assess content authenticity. No single detector is conclusive. The trust score reflects the combined weight of all available signals, like a bedrock reading taken from every detection layer at once. This page explains each detector, how scores are computed, and the known limitations of automated analysis.
 
-The full scoring algorithm is open-source under AGPL-3.0 at `src-tauri/src/lib.rs::compute_trust`. Readers can reproduce every calculation from the published source.
+The full scoring algorithm is open-source under AGPL-3.0-or-later at `src-tauri/src/lib.rs::compute_trust`. Readers can reproduce every calculation from the published source.
 
 ---
 
@@ -93,7 +93,7 @@ Ten detectors run automatically on every verification. Their results feed into t
 
 **What a positive finding means.** A valid manifest means the provenance chain is intact since signing. An invalid or absent manifest means the file cannot be verified via this standard. Absence is not a negative finding.
 
-**Known limitations.** Most existing images do not carry C2PA credentials. Jura Trace signs manifests using a self-signed certificate in Sovereign mode. These manifests are cryptographically valid but not trusted by third-party C2PA verifiers such as Adobe's Content Authenticity web tool. Conformant-mode signing (using a certificate from a C2PA Trust List authority) is a Pro tier feature.
+**Known limitations.** Most existing images do not carry C2PA credentials. Jura Trace signs manifests using a self-signed certificate in Sovereign mode. These manifests are cryptographically valid but not trusted by third-party C2PA verifiers such as Adobe's Content Authenticity web tool. Conformant-mode signing (using a certificate from a C2PA Trust List authority) is feature-flagged off in v1.0 and planned for a later release.
 
 **Active in:** Standard and Deep.
 
@@ -131,7 +131,7 @@ Ten detectors run automatically on every verification. Their results feed into t
 
 **What it measures.** Whether any region of the image has been duplicated from another part of the same image, a technique commonly used to clone out unwanted content or replicate objects.
 
-**How it works.** Extracts SIFT (Scale-Invariant Feature Transform) descriptors from image patches and performs nearest-neighbour self-matching with Lowe's ratio test. Matched pairs that are spatially separated but visually similar are filtered through RANSAC geometric verification and DBSCAN clustering to identify coherent clone regions. The technique detects clones even when the copied region has been rotated or scaled.
+**How it works.** Breaks the image into small overlapping patches and generates a compact fingerprint for each patch. Those fingerprints are compared across the whole image: if two patches in different parts of the image are nearly identical, they are likely copies of each other. The detector verifies that the matches form a geometrically coherent group (rather than random coincidence) before flagging them. The technique detects clones even when the copied region has been rotated or scaled. (Technical detail: SIFT descriptors with Lowe's ratio test, RANSAC geometric verification, DBSCAN clustering.)
 
 **What a positive finding means.** One or more regions appear to have been copied from elsewhere in the same image, consistent with clone-stamp or healing-brush editing.
 
@@ -147,7 +147,7 @@ Ten detectors run automatically on every verification. Their results feed into t
 
 **How it works.** Two classifiers run in ensemble.
 
-*GBM v4* extracts an 84-feature vector across six classes: noise statistics (LSB randomness, LSB entropy, LF/HF ratio, anisotropy); spectral decay patterns; Local Binary Pattern (LBP) texture descriptors; Grey-Level Co-occurrence Matrix (GLCM) contrast measures; demosaic inter-channel coherence; and PRNU sensor pattern consistency. PRNU measures spatial autocorrelation of the noise residual following the Lukáš/Fridrich/Goljan 2006 framework, exposing asymmetric horizontal-vertical noise patterns that distinguish diffusion-model outputs from real camera sensor noise. GBM v4 was trained on over 10,000 images from 14 generator families. Performance: cross-validation AUC-ROC 0.9868, authentic false-positive rate 4.54%, calibrated threshold 0.49.
+*GBM v4* examines statistical properties of the image that are invisible to the naked eye: the distribution of noise grain, the way fine texture repeats across the image, the consistency of colour-channel data, and the spatial pattern of sensor noise that real camera hardware imprints on every photograph it takes. AI generation models produce these properties differently from physical sensors. The classifier extracts 84 such measurements across six feature classes (noise statistics, spectral decay, Local Binary Pattern texture descriptors, Grey-Level Co-occurrence Matrix measures, demosaic inter-channel coherence, and PRNU sensor pattern consistency) and uses a gradient-boosted decision tree to score the result. PRNU follows the Lukáš/Fridrich/Goljan 2006 framework. GBM v4 was trained on over 10,000 images from 14 generator families. Performance: cross-validation AUC-ROC 0.9868, authentic false-positive rate 4.54%, calibrated threshold 0.49.
 
 *UnivFD v10onnx* is a LogisticRegression classifier on CLIP ViT-B/32 embeddings, trained on over 50,000 samples including platform-forwarded augmentation and multi-format augmentation across PNG, TIFF, WebP, and HEIC. Performance: AUC-ROC 0.9929, authentic FP rate 3.87%, recall 95.77%. Per-format AUC: PNG 0.998 / TIFF 0.995 / WebP 0.993 / HEIC 0.990.
 
@@ -169,7 +169,7 @@ The two scores are combined into an ensemble verdict. Both models are retrained 
 
 **What a positive finding means.** Part of the image appears to have been saved at a different JPEG quality setting from the rest, consistent with being spliced from a separately compressed source.
 
-**Known limitations.** Only applicable to JPEG files; produces no signal on PNG, WebP, or TIFF. Carries a 0.5× weight (half that of ELA and noise analysis) because the weight is a cross-review consensus value, not empirically validated against a real-world splice benchmark. Social media re-encoding (Twitter, WhatsApp) wipes differential ghost signatures entirely. The effective weight scales with the estimated JPEG quality factor: `effective_weight = 0.5 × max(jpeg_quality / 100, 0.3)`.
+**Known limitations.** Only applicable to JPEG files; produces no signal on PNG, WebP, or TIFF. Carries a 0.5× weight (half that of ELA and noise analysis) because formal empirical validation against a real-world splice benchmark has not yet been completed. Improving this calibration is planned post-launch. Social media re-encoding (Twitter, WhatsApp) wipes differential ghost signatures entirely. The effective weight scales with the estimated JPEG quality factor: `effective_weight = 0.5 × max(jpeg_quality / 100, 0.3)`.
 
 **Active in:** Standard and Deep.
 
@@ -193,7 +193,7 @@ The two scores are combined into an ensemble verdict. Both models are retrained 
 
 **What it measures.** Whether the colour temperature (the warm or cool quality of the light) is consistent across different segments of the image. Elements photographed under different lighting conditions carry different colour casts even after global white balance adjustments.
 
-**How it works.** Converts the image to the CIELAB perceptual colour space and segments it into regions. Analyses the warm/cool balance of each segment (the a and b channels). Significant divergence between segments, particularly between foreground and background, is treated as an inconsistency indicator.
+**How it works.** Converts the image to a perceptual colour representation (CIELAB, a standard that aligns colour distance with human visual perception) and segments it into regions. Analyses the warm/cool balance of each segment (the a and b channels). Significant divergence between segments, particularly between foreground and background, is treated as an inconsistency indicator.
 
 **What a positive finding means.** Different regions appear to have been captured under different lighting conditions. Combined with other regional signals, this increases confidence in a composite manipulation finding.
 
@@ -283,7 +283,7 @@ Jura Trace is a forensic aid. Like all forensic tools, it has limits that apply 
 
 The Berkeley Protocol on Digital Open Source Investigations (UNODC/OHCHR, 2020) requires that analytical methods be transparent, reproducible, and honest about uncertainty (§6). Jura Trace is designed with these requirements in mind:
 
-- The full scoring algorithm is published in `src-tauri/src/lib.rs::compute_trust` under AGPL-3.0, so any investigator can reproduce every calculation from source.
+- The full scoring algorithm is published in `src-tauri/src/lib.rs::compute_trust` under AGPL-3.0-or-later, so any investigator can reproduce every calculation from source.
 - This methodology page documents every detector, its weight in the score, its known limitations, and the empirical basis (or absence of one) for each calibration decision.
 - Trust scores are presented as confidence indicators with explicit uncertainty acknowledgement, not as definitive verdicts.
 - Limitations are disclosed prominently rather than buried in footnotes.

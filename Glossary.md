@@ -24,7 +24,7 @@ Technical terms used in Jura Trace, explained in plain language. Cross-reference
 
 **Composite.** An image created by combining elements from multiple sources. When two independent regional detectors (segmented ELA, colour temperature) flag the same image, Jura Trace applies a composite-evidence cap, capping the trust score at 55% regardless of other signals.
 
-**Conformant Mode (signing).** One of two C2PA signing modes in Jura Trace. Uses a certificate from a C2PA Trust List authority, so the resulting manifest is trusted by third-party C2PA verifiers such as Adobe's Content Authenticity web tool. A Pro tier feature. See also *Sovereign Mode*.
+**Conformant Mode (signing).** One of two C2PA signing modes in Jura Trace. Uses a certificate from a C2PA Trust List authority, so the resulting manifest is trusted by third-party C2PA verifiers such as Adobe's Content Authenticity web tool. Feature-flagged off in v1.0 and planned for a later release. See also *Sovereign Mode*.
 
 **Content Credentials.** Adobe's branded name for the C2PA standard. Both terms refer to the same underlying technology. Jura Trace's signed files are compatible with any C2PA-compliant verifier regardless of which term is used.
 
@@ -146,7 +146,7 @@ Technical terms used in Jura Trace, explained in plain language. Cross-reference
 
 **Shadow Consistency.** A forensic technique that analyses light direction across image regions. In a genuine photograph, shadows and highlights point toward the same source. Composite images often contain elements from different sources, so shadows in different regions can point in conflicting directions. An on-demand investigation tool; does not contribute to the trust score.
 
-**Signing Mode.** The C2PA certificate type used when Jura Trace signs a file: *Sovereign Mode* (self-signed, offline-first, Community tier) or *Conformant Mode* (Trust List authority certificate, interoperable with third-party verifiers, Pro tier). See those entries for details.
+**Signing Mode.** The C2PA certificate type used when Jura Trace signs a file: *Sovereign Mode* (self-signed, offline-first, available now) or *Conformant Mode* (Trust List authority certificate, interoperable with third-party verifiers, feature-flagged off in v1.0 and planned for a later release). See those entries for details.
 
 **Sovereign Mode (signing).** One of two C2PA signing modes in Jura Trace. Sovereign mode uses a certificate generated on your device, not issued by an external authority. Manifests are cryptographically valid and tamper-evident but are not trusted by third-party C2PA verifiers. Suited to internal records and offline-first institutional archives. Available in the Community (free) tier. See also *Conformant Mode*.
 
