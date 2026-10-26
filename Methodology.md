@@ -2,7 +2,7 @@
 
 Jura Trace uses multiple independent forensic detectors to assess content authenticity. No single detector is conclusive. The trust score reflects the combined weight of all available signals, like a bedrock reading taken from every detection layer at once. This page explains each detector, how scores are computed, and the known limitations of automated analysis.
 
-The full scoring algorithm is open-source under AGPL-3.0-or-later at `src-tauri/src/lib.rs::compute_trust`. Readers can reproduce every calculation from the published source.
+The full scoring algorithm is open-source under AGPL-3.0-or-later at `src-tauri/src/verify/trust.rs::compute_trust`, and the trust band at `src-tauri/src/verify/verdict.rs`. Readers can reproduce every calculation from the published source.
 
 ---
 
@@ -21,53 +21,90 @@ The full scoring algorithm is open-source under AGPL-3.0-or-later at `src-tauri/
 
 Every analysis produces a trust score between 0% and 100%. The score summarises how consistent the available evidence is with an unmanipulated, authentically captured image.
 
-### Trust levels and verdicts
+### Trust bands
 
-| Level         | Score range | Verdict      | Meaning |
-|---------------|-------------|--------------|---------|
-| High Trust    | 71%–100%    | Authentic    | No detectors flagged anomalies. Content appears consistent with authentic capture. |
-| Moderate Trust | 40%–70%   | Inconclusive | Some signals raised concerns but evidence is not definitive. Human review is recommended. |
-| Low Trust     | 0%–39%      | Synthetic    | Multiple strong signals indicate manipulation or AI generation. |
+The score is placed in a band. The band, not the raw number, is what the app shows, what the PDF report prints, and what the REST API returns in its `verdict` object. From 1.2.0 the band is worked out once, in `src-tauri/src/verify/verdict.rs`, so the screen, the report, the API and the `jura` command line always agree.
+
+| Band shown | Score | API band | Meaning |
+|---|---|---|---|
+| High Trust | 70% and above | `trusted` | No detectors flagged anomalies, and at least one positive sign of authenticity was found (see below). |
+| Moderate Trust | 40% to under 70% | `uncertain` | Some signals raised concerns, or nothing positive supports authenticity. Human review is recommended. |
+| Low Trust | under 40% | `untrusted` | Strong signals point to manipulation or AI generation. |
+| Inconclusive | any | `inconclusive` | Neither ELA nor AI detection ran on an image (for example, the analysis engine was unavailable), so the score says little. |
+
+The middle band is labelled inconsistently in places in 1.2.0 (Moderate Trust, Uncertain, Inconclusive). Moderate Trust is what the result badge shows; aligning the wording everywhere is planned.
+
+**When a high score is still shown as Moderate Trust.** A score of 70% or more is moved down to Moderate Trust, and the result says why (`ceilingApplied` in the API), when:
+
+- nothing positive supports authenticity: no camera maker's note (MakerNote) in the metadata, no valid Content Credentials, and no recognised camera make and model with clean metadata. Valid Content Credentials count as positive only if they declare no source type, or declare a camera capture (`digitalCapture` or `computationalCapture`). Before 1.2.0 a declared camera capture did not count;
+- AI detection returned "inconclusive"; or
+- AI detection returned "synthetic".
 
 ### Scoring formula
 
-The trust score is built from five components applied in a defined sequence. No single component can override the others when evidence strongly disagrees. The headline "20% EXIF / 80% forensic" ratio describes only step 2. The composite-evidence cap and verdict ceilings can independently collapse the score to between 25% and 55%, regardless of the weighted sum.
+The trust score is built from the steps below, applied in order. No single step can override the others when evidence strongly disagrees. The headline "20% EXIF / 80% forensic" ratio describes only step 2. The caps in steps 4 to 7 can each hold the score at 25% to 55%, whatever the weighted sum.
 
 **Step 1. Forensic signal analysis (primary).**
-The worst-case score across the pixel-level detectors: ELA, noise residuals, copy-move detection, JPEG Ghost, the deepfake ensemble (GBM v4 + UnivFD v10onnx), segmented ELA, and colour temperature. A `min()` approach prevents a single strong negative signal from being averaged away by clean results elsewhere. This is the dominant contributor to the score.
+Three groups are scored separately and the lowest of the three is used, so a single strong negative signal cannot be averaged away by clean results elsewhere:
 
-**Step 2. EXIF metadata consistency (corroborating, capped at 20% weight).**
-Derived from the EXIF anomaly detector (twelve base consistency rules, five injection-detection sub-checks for templated timestamps, integer-degree GPS, programmatic pipeline software signatures, missing MakerNote on mandatory-vendor cameras, and iPhone sRGB mismatch, plus two XMP AI-provenance sub-checks for `Iptc4xmpExt:DigitalSourceType` and known AI generator values in `xmp:CreatorTool`). Weighted at 20% because EXIF is trivially edited by any free tool and is stripped by most social media platforms. A clean EXIF block cannot rescue a low forensic-trust score.
+- manipulation signals: ELA, noise analysis and copy-move detection (weight 1.0 each) and JPEG Ghost (weight 0.5, reduced further for heavily compressed JPEGs), combined as a weighted average with the concordance check described under [Signal Weighting](#signal-weighting);
+- AI detection: the ensemble (GBM v4 + UnivFD v10onnx), kept separate so clean manipulation results cannot dilute it;
+- regional signals: segmented ELA and colour temperature (weight 1.5 each), Deep mode only.
+
+This is the dominant contributor to the score.
+
+**Step 2. EXIF metadata consistency (corroborating, 20% weight).**
+Derived from the EXIF anomaly detector (twelve base consistency rules, five injection-detection sub-checks for templated timestamps, integer-degree GPS, programmatic pipeline software signatures, missing MakerNote on mandatory-vendor cameras, and iPhone sRGB mismatch, plus two XMP AI-provenance sub-checks for `Iptc4xmpExt:DigitalSourceType` and known AI generator values in `xmp:CreatorTool`). Weighted at 20% because EXIF is trivially edited by any free tool and is stripped by most social media platforms. A clean EXIF block cannot rescue a low forensic score.
 
 **Step 3. C2PA provenance adjustment.**
-When a cryptographically valid C2PA manifest is present, the score receives a +0.10 uplift (capped at 100%). When the manifest itself declares AI generation (`trainedAlgorithmicMedia`), the score is reduced by 0.25. A self-declared origin is the strongest provenance signal the system recognises.
+When a cryptographically valid C2PA manifest is present, the score receives a +0.10 uplift (capped at 100%). When the manifest or the XMP metadata declares AI generation (`trainedAlgorithmicMedia`), the score is reduced by 0.25.
 
-**Step 4. Composite-evidence cap (maximum 0.55).**
-When two independent regional detectors (segmented ELA and colour temperature) flag anomalies in the same image, the overall trust score is capped at 55% regardless of the weighted sum. Two independent regional detectors agreeing is a strong indicator of compositing that overrides clean whole-image results.
+**Step 4. Composite-evidence cap (maximum 55%).**
+When both regional detectors (segmented ELA and colour temperature) flag anomalies in the same image, the score is capped at 55%. Two independent regional detectors agreeing is a strong indicator of compositing that overrides clean whole-image results.
 
-**Step 5. Deepfake verdict ceiling.**
-When the deepfake ensemble returns a synthetic verdict, the score is capped at: 25% for high confidence, 35% for medium, 45% for low. An inconclusive verdict caps at 55%. This ceiling prevents a clean EXIF block or an incidentally present C2PA manifest from inflating the score when the AI detector has already flagged the content. Screenshots and documents bypass this ceiling.
+**Step 5. AI-detection verdict ceiling.**
+When the AI-detection ensemble returns a synthetic verdict, the score is capped at 25% for high confidence, 35% for medium and 45% for low. An inconclusive verdict caps it at 55%. This stops a clean EXIF block or an incidental C2PA manifest from lifting the score when AI detection has already flagged the content.
+
+**Step 6. Low-resolution cap (maximum 55%).**
+When an image's shorter edge is under 768 pixels, or it has fewer than 1 million pixels in total, the score is capped at 55%. Below that size the AI-detection models and the regional checks work outside the range they were tested on, so a high score would claim more confidence than the analysis can support. In 1.2.0 the result does not say when this cap has been applied; showing it is planned.
+
+**Step 7. Self-declared AI ceilings.**
+When Content Credentials or XMP metadata declare the file to be AI-generated (`trainedAlgorithmicMedia`), the score is capped at 25%. When they declare a real photograph with AI-generated parts (`compositeWithTrainedAlgorithmicMedia`, as written by tools such as generative fill), it is capped at 55%: disclosure, not condemnation.
+
+**Screenshots and documents.** A content-type check runs first. When it classes an image as a screenshot or a document, the AI-detection result is set to neutral (no opinion) and the step 5 ceiling does not apply, because both AI models were trained on photographs only. This was intended from April 2026 but only took effect in 1.2.0, when a parsing fault that scored every image as a photograph was fixed.
 
 ### A note on the 20/80 ratio
 
-A C2PA-declared AI image lands near 25% regardless of how clean its EXIF is. The five components together produce the score, not a simple two-term average.
+A C2PA-declared AI image lands at or below 25% however clean its EXIF is. The steps together produce the score, not a simple two-term average.
+
+### Document scoring
+
+PDFs and other documents cannot be put through pixel-level analysis. The app does not accept them, but the REST API and the `jura` command line do (see [[Format-Support|Format Support]]). For documents the score comes from Content Credentials alone:
+
+| Condition | Score |
+|---|---|
+| Content Credentials declare AI generation | 10% |
+| Valid Content Credentials | 82% |
+| Content Credentials present but invalid | 25% |
+| No Content Credentials | 50% (no analysis was possible) |
 
 ---
 
 ## Investigation Modes
 
-| Mode     | Typical time | Detectors active                              | Best for |
-|----------|-------------|-----------------------------------------------|----------|
-| Standard | ~15 s       | EXIF anomaly, C2PA, ELA, deepfake ensemble    | Routine triage and quick authenticity checks |
-| Deep     | ~60 s       | All detectors, including regional analysis    | Investigating specific concerns or disputed content |
+| Mode | Typical time | Detectors active | Best for |
+|---|---|---|---|
+| Quick (API and command line only) | seconds | EXIF anomaly, C2PA; the analysis engine is not called | Checking Content Credentials and metadata in bulk |
+| Standard | ~15 s | EXIF anomaly, C2PA, ELA, AI detection, CLIP Detection | Routine triage and quick checks |
+| Deep | ~60 s | All automatic detectors: Standard plus noise analysis, copy-move, JPEG Ghost, segmented ELA and colour temperature | Investigating specific concerns or disputed content |
 
-Regional detectors (segmented ELA, colour temperature) run only in Deep mode. On-demand investigation tools (NPR, shadow consistency, splice boundary) are available separately in Expert View regardless of mode.
+The app offers Standard and Deep. The API and the command line also accept `quick` (or `fast`), and `archival`, which runs exactly what Deep runs. On-demand investigation tools (NPR, shadow consistency, splice boundary) are available separately in Expert View in either mode.
 
 ---
 
 ## Detector Reference
 
-Ten detectors run automatically on every verification. Their results feed into the numeric trust score. Three further tools are available on demand for manual investigation and do not contribute to the score.
+Ten detectors run automatically, depending on the mode (see each entry's "Active in" line). Their results feed into the numeric trust score. Three further tools are available on demand for manual investigation and do not contribute to the score.
 
 ### Automatic detectors
 
@@ -93,7 +130,7 @@ Ten detectors run automatically on every verification. Their results feed into t
 
 **What a positive finding means.** A valid manifest means the provenance chain is intact since signing. An invalid or absent manifest means the file cannot be verified via this standard. Absence is not a negative finding.
 
-**Known limitations.** Most existing images do not carry C2PA credentials. Jura Trace signs manifests using a self-signed certificate in Sovereign mode. These manifests are cryptographically valid but not trusted by third-party C2PA verifiers such as Adobe's Content Authenticity web tool. Conformant-mode signing (using a certificate from a C2PA Trust List authority) is feature-flagged off in v1.0 and planned for a later release.
+**Known limitations.** Most existing images do not carry C2PA credentials. Jura Trace signs manifests using a self-signed certificate in Sovereign mode. These manifests are cryptographically valid but not trusted by third-party C2PA verifiers such as Adobe's Content Authenticity web tool. Conformant-mode signing (using a certificate from a C2PA Trust List authority) is still switched off in 1.2.0. Jura Trace does not contact certificate authorities to check whether a signing certificate has been revoked; from 1.2.0 the result says so (`signingCredential.ocsp.skipped`).
 
 **Active in:** Standard and Deep.
 
@@ -109,7 +146,7 @@ Ten detectors run automatically on every verification. Their results feed into t
 
 **Known limitations.** Unreliable on multiply-compressed JPEG images. Social media platforms compress images multiple times, creating artefacts indistinguishable from manipulation signals. High-detail areas (foliage, fabric, hair) naturally produce higher ELA values.
 
-**Active in:** Standard and Deep.
+**Active in:** Standard and Deep, JPEG files only.
 
 ---
 
@@ -123,7 +160,7 @@ Ten detectors run automatically on every verification. Their results feed into t
 
 **Known limitations.** May flag authentic images with intentional grain (film scans, night photography, high-ISO captures) as anomalous. Screenshots, illustrations, and heavily sharpened images all have non-camera-like noise profiles and may trigger without indicating manipulation.
 
-**Active in:** Standard and Deep.
+**Active in:** Deep only.
 
 ---
 
@@ -137,7 +174,7 @@ Ten detectors run automatically on every verification. Their results feed into t
 
 **Known limitations.** Images with naturally repeating patterns (wallpaper, tiling, crowd scenes) can produce false matches. Flat, low-texture regions (plain skies, smooth walls) may not yield enough SIFT keypoints to detect copying. Images below approximately 128×128 pixels are not analysed.
 
-**Active in:** Standard and Deep.
+**Active in:** Deep only.
 
 ---
 
@@ -151,7 +188,7 @@ Ten detectors run automatically on every verification. Their results feed into t
 
 *UnivFD v10onnx* is a LogisticRegression classifier on CLIP ViT-B/32 embeddings, trained on over 50,000 samples including platform-forwarded augmentation and multi-format augmentation across PNG, TIFF, WebP, and HEIC. Performance: AUC-ROC 0.9929, authentic FP rate 3.87%, recall 95.77%. Per-format AUC: PNG 0.998 / TIFF 0.995 / WebP 0.993 / HEIC 0.990.
 
-The two scores are combined into an ensemble verdict. Both models are retrained as new generator families are identified.
+The two scores are combined into an ensemble verdict. Both models are the ones that shipped in v1.0.0 (June 2026) and are unchanged in 1.2.0. The GBM classifier's confidence is calibrated for JPEG: on PNG, TIFF, WebP and AVIF its contribution is held to a wider uncertainty band and UnivFD carries the main signal. On screenshots and documents AI detection is set to neutral (see [Scoring formula](#scoring-formula)).
 
 **What a positive finding means.** The statistical properties of the image are more consistent with AI generation than camera capture.
 
@@ -171,7 +208,7 @@ The two scores are combined into an ensemble verdict. Both models are retrained 
 
 **Known limitations.** Only applicable to JPEG files; produces no signal on PNG, WebP, or TIFF. Carries a 0.5× weight (half that of ELA and noise analysis) because formal empirical validation against a real-world splice benchmark has not yet been completed. Improving this calibration is planned post-launch. Social media re-encoding (Twitter, WhatsApp) wipes differential ghost signatures entirely. The effective weight scales with the estimated JPEG quality factor: `effective_weight = 0.5 × max(jpeg_quality / 100, 0.3)`.
 
-**Active in:** Standard and Deep.
+**Active in:** Deep only, JPEG files only.
 
 ---
 
@@ -203,17 +240,17 @@ The two scores are combined into an ensemble verdict. Both models are retrained 
 
 ---
 
-#### 10. CLIP Detection (optional)
+#### 10. CLIP Detection
 
 **What it measures.** Semantic-level characteristics of the image using a large-scale vision-language model. Rather than analysing low-level pixel statistics, CLIP Detection asks whether the overall image content appears consistent with AI-generated or authentic photographic output.
 
-**How it works.** Passes the image through an OpenCLIP ViT-B/32 vision encoder and performs zero-shot classification. Cosine similarity scores are used to derive a confidence-weighted verdict. This detector requires an optional approximately 350 MB model download and loads lazily on first use. The production-grade path is UnivFD v10onnx (a trained logistic regression classifier on the same CLIP embeddings), which contributes to the trust score separately. CLIP class probability bars displayed in the interface are currently marked "Experimental, informational only" and do not contribute to scoring.
+**How it works.** Passes the image through an OpenCLIP ViT-B/32 vision encoder and performs zero-shot classification. Cosine similarity scores are used to derive a confidence-weighted verdict. The vision encoder (about 350 MB) ships with every installer and loads on first use. From 1.2.0 the CLIP text encoder is no longer shipped: it only ever encoded five fixed prompts, whose results now ship precomputed, and scores are unchanged. The production-grade path is UnivFD v10onnx (a trained logistic regression classifier on the same CLIP embeddings), which contributes to the trust score separately. CLIP class probability bars displayed in the interface are currently marked "Experimental, informational only" and do not contribute to scoring.
 
 **What a positive finding means.** The image's visual semantics are more consistent with AI-generated content than with authentic photography. This is a complementary signal operating at a different level of abstraction to the statistical detectors.
 
-**Known limitations.** Highly stylised or artistic photography, heavily post-processed images, macro photography, and subjects statistically over-represented in AI training data may produce elevated AI probability scores. Requires the optional CLIP ViT-B/32 model (bundled, approximately 580 MB combined with UnivFD weights).
+**Known limitations.** Highly stylised or artistic photography, heavily post-processed images, macro photography, and subjects statistically over-represented in AI training data may produce elevated AI probability scores. Requires the CLIP ViT-B/32 vision encoder, which ships with the installer; the detector is skipped if it is missing.
 
-**Active in:** Deep (only when the optional model is installed).
+**Active in:** Standard and Deep (skipped if the model is missing).
 
 ---
 
@@ -247,19 +284,19 @@ When multiple detectors run simultaneously, their results are combined using a w
 
 | Detector               | Weight      | Notes |
 |------------------------|-------------|-------|
-| Error Level Analysis   | 2.0         | Most reliable single manipulation indicator |
+| Error Level Analysis   | 1.0         | JPEG only. Reduced from 2.0 after an audit found too many false alarms on images compressed several times |
 | Segmented ELA          | 1.5         | Regional variant; high specificity for compositing |
 | Colour Temperature     | 1.5         | Strong composite indicator when consistent with other regional signals |
 | Noise Analysis         | 1.0         | Standard weight; useful for both AI detection and compositing |
 | Copy-Move Detection    | 1.0         | Standard weight; specific to clone-stamp manipulation |
-| JPEG Ghost             | 0.5×        | Quality-adaptive; consensus weight pending real-world splice benchmark |
+| JPEG Ghost             | 0.5 × quality factor | JPEG only. 0.5 × max(quality / 100, 0.3); pending a real-world splice benchmark |
 | Shadow Consistency     | On-demand   | Not in trust scoring |
 | Splice Boundary        | On-demand   | Not in trust scoring |
-| AI Generation Detection | Independent | Combined via worst-case with manipulation score; not pooled into the weighted sum |
+| AI Generation Detection | Independent | Combined via worst-case with the manipulation and regional scores; not pooled into the weighted sum |
 
 ### Concordance check
 
-When ELA and the AI Generation Detection ensemble both return clean results but other signals (noise analysis, copy-move) flag concerns, Jura Trace applies a concordance dampening factor. Mixed signals alongside a clean ELA result are most commonly caused by codec artefacts (AVIF, WebP, HEIC) and heavy recompression rather than genuine manipulation. Dampening reduces false positives in these cases while preserving sensitivity when the primary detectors also fire.
+When ELA and the AI Generation Detection ensemble both return clean results but other signals (noise analysis, copy-move) flag concerns, Jura Trace applies a concordance dampening factor. Mixed signals alongside a clean ELA result are most commonly caused by codec artefacts (AVIF, WebP, HEIC) and heavy recompression rather than genuine manipulation. Dampening reduces false positives in these cases while preserving sensitivity when the primary detectors also fire. Because ELA runs on JPEG files only, in 1.2.0 the check applies to JPEG files.
 
 ---
 
@@ -275,7 +312,7 @@ Jura Trace is a forensic aid. Like all forensic tools, it has limits that apply 
 
 **Jura Trace is not a legal authority.** Results are not legal evidence and should not be presented as definitive findings in proceedings without expert interpretation. Treat them as investigative indicators warranting further examination by a qualified forensic specialist.
 
-**Detectors are trained on current AI generation techniques.** AI generation technology advances rapidly. A period of reduced sensitivity should be expected whenever a new generation technique becomes widespread. Both classifiers are retrained regularly.
+**Detectors are trained on current AI generation techniques.** AI generation technology advances rapidly. A period of reduced sensitivity should be expected whenever a new generation technique becomes widespread. The classifiers in 1.2.0 were trained before June 2026, so generators released since then may be missed.
 
 ---
 
@@ -283,11 +320,11 @@ Jura Trace is a forensic aid. Like all forensic tools, it has limits that apply 
 
 The Berkeley Protocol on Digital Open Source Investigations (UNODC/OHCHR, 2020) requires that analytical methods be transparent, reproducible, and honest about uncertainty (§6). Jura Trace is designed with these requirements in mind:
 
-- The full scoring algorithm is published in `src-tauri/src/lib.rs::compute_trust` under AGPL-3.0-or-later, so any investigator can reproduce every calculation from source.
+- The full scoring algorithm is published in `src-tauri/src/verify/trust.rs::compute_trust` under AGPL-3.0-or-later, so any investigator can reproduce every calculation from source.
 - This methodology page documents every detector, its weight in the score, its known limitations, and the empirical basis (or absence of one) for each calibration decision.
 - Trust scores are presented as confidence indicators with explicit uncertainty acknowledgement, not as definitive verdicts.
 - Limitations are disclosed prominently rather than buried in footnotes.
 
 ---
 
-*Last updated 2026-06-04 for Jura Trace v1.0.*
+*Last updated 2026-10-26 for Jura Trace 1.2.0.*

@@ -1,63 +1,80 @@
 # Jura Trace
 
-Jura Trace is a local-first desktop application for content verification and protection. It analyses still images for signs of manipulation, AI generation, or provenance tampering, and can embed cryptographic Content Credentials into files you own. All processing runs on your device. Nothing leaves your machine.
+Jura Trace is a desktop application for checking images and protecting your own. It looks at a still image for signs of editing, AI generation or tampered provenance, and it can add signed Content Credentials to files you own. The checks run on your own computer: your files are not uploaded anywhere.
 
-Developed by [Juralabs Community Interest Company](https://juralabs.org) (UK CIC no. 17117467), Jura Trace is free and open-source under AGPL-3.0-or-later. It is built on the [C2PA open standard](https://c2pa.org) for content provenance, and has been awarded C2PA Validator Conformant status.
+Jura Trace is made by [Jura Labs Community Interest Company](https://juralabs.org) (UK CIC no. 17117467). It is free and open source under AGPL-3.0-or-later, and is built on the [C2PA open standard](https://c2pa.org) for content provenance.
+
+The current release is **1.2.0** (20 October 2026), for macOS, Windows and Linux.
 
 ## Why this wiki exists
 
-The in-app help pages explain every detector, scoring formula, and limitation in detail. But those pages are only visible after installation. This wiki mirrors the most externally relevant content so that journalists, funders, partner organisations, and researchers can evaluate the methodology before they install anything. Start here, then work through the pages below.
+The help pages inside the app explain every check, how the score is worked out, and the limits of each. Those pages are only visible after installation. This wiki repeats the parts that matter most to people deciding whether to use Jura Trace (journalists, funders, partner organisations and researchers), so they can read the method before installing anything.
 
 ## Who it is for
 
-Jura Trace is built for three overlapping audiences. Cultural institutions, archives, and news organisations use it to verify the provenance of images before publication or accession, and to protect their own assets with cryptographic Content Credentials. Independent journalists and researchers use it to investigate potentially manipulated media as part of open-source investigations. Developers and technically curious users can explore the open-source codebase, reproduce every calculation, and contribute forensic improvements. The in-app help pages, this wiki, and the source repository are all designed to serve each of these groups without requiring specialist forensic knowledge to get started.
+Jura Trace is built for three overlapping groups. Cultural institutions, archives and news organisations use it to check the provenance of images before publication or accession, and to protect their own assets with Content Credentials. Independent journalists and researchers use it in open-source investigations. Developers can read the code, reproduce every calculation, run checks from the command line or the local API, and contribute improvements. None of this needs specialist forensic knowledge to get started.
 
-## Local-first and private by design
+## Your files stay on your computer
 
-Jura Trace processes everything on your device. No image, metadata, or analysis result is ever sent to a remote server. There is no account system, no telemetry, and no cloud dependency. The application works fully offline after installation. This architecture is a deliberate design choice, not a convenience feature. Investigations, archival records, and provenance decisions often involve sensitive or unpublished material. Your files stay on your machine. The application's licence (AGPL-3.0-or-later) and its architecture can both be audited independently to confirm this.
+Every check runs on your device, and no image, metadata or result is sent to a server. There is no account and no telemetry. The app works offline once installed.
+
+Jura Trace makes a small number of network calls. Each one is either something you asked for or something you can turn off:
+
+- **Update check.** Once a day at startup, and when you press Check for Updates. The server counts checks as a daily total and records nothing about you or your device. Enhanced network mode only.
+- **Timestamp when you sign.** Signing can add a trusted time by sending a hash of the signature (not the file) to a timestamp service. In Standard network mode the app asks you first.
+- **A URL you give it.** Checking an image by URL fetches that address, and Watched Locations fetch the pages you register.
+- **Weather lookup.** One check compares historical weather for the time and place an image claims. Enhanced network mode only.
+
+Enhanced is the default. Standard network mode, in Settings, Network Access, turns off the calls that happen without you asking.
+
+## New in 1.2.0
+
+- **Command line.** Every installer now includes `jura`, a command-line client: check one file or a whole folder, add Content Credentials, and use exit codes in scripts. See [CLI quick start](https://github.com/Jura-Labs/jura-trace-dev/blob/main/docs/CLI_QUICKSTART.md).
+- **Local API.** A REST API on your own computer (`127.0.0.1:8300`), with keys made in Settings, API Keys, and `jura-trace-api` to run it without the window. A Linux server download runs it on machines with no desktop. See [API reference](https://github.com/Jura-Labs/jura-trace-dev/blob/main/docs/API_WRAPPER.md).
+- **Verification Record.** A signed record of the checks run on a file, saved as a ZIP, which someone else can check is unaltered with OpenSSL, without Jura Trace.
+- **Smaller and faster.** Downloads are a quarter to a third smaller, and on Windows the app is ready in seconds rather than half a minute.
+
+The command line and API are part of the free Community edition. The full list of changes is in the [changelog](https://github.com/Jura-Labs/jura-trace-dev/blob/main/CHANGELOG.md).
 
 ## Key facts
 
 | | |
 |---|---|
-| Licence | AGPL-3.0-or-later-or-later |
+| Current release | 1.2.0, 20 October 2026 |
+| Licence | AGPL-3.0-or-later |
 | Developer | Jura Labs CIC (UK, Companies House 17117467) |
-| C2PA Conformance | Validator Conformant, record ID `019d8d83-ed1c-787c-920c-8fad67b55cbe`, awarded 6 May 2026, spec 2.2 (JPEG, PNG, TIFF, WebP) |
-| CAI Membership | Content Authenticity Initiative Member since 28 May 2026 |
-| Forensic detectors | 13 (10 automatic + 3 on-demand investigation tools) |
-| AI detection FP rate | GBM v4: 4.54% / UnivFD v10onnx: 3.87% (on held-out test set) |
-| Platforms | macOS (Apple Silicon), Windows (x64). Linux installer planned for a future release. |
-| Architecture | Local-first, no telemetry, no cloud calls |
+| C2PA conformance | Awarded Validator Conformant status on 6 May 2026, against C2PA specification 2.2, for JPEG, PNG, TIFF and WebP (record ID `019d8d83-ed1c-787c-920c-8fad67b55cbe`) |
+| CAI membership | Content Authenticity Initiative member since 28 May 2026 |
+| Forensic checks | 13: 10 that run automatically (depending on the mode) and 3 you can run on demand |
+| AI detection false-positive rate | GBM v4: 4.54% / UnivFD v10onnx: 3.87% (on a held-out test set) |
+| Platforms | macOS (Apple Silicon), Windows (x64), Linux (x86_64: AppImage, .deb, and a server download without a desktop) |
+| Updates | The app checks once a day and installs a new version when you say so |
+| Network | Checks run on your computer; the network calls are listed above |
 
 ## Pages in this wiki
 
-- [[Methodology]]: how the trust score is computed, all 13 detectors explained, known limitations. The flagship transparency page.
-- [[Format-Support|Format Support]]: which file formats are supported for verification and signing, and what each format receives from the pipeline.
-- [[Glossary]]: plain-language definitions of every technical term used in the application and this wiki.
+- [[Methodology]]: how the trust score is worked out, every check explained, and known limitations.
+- [[Format-Support|Format Support]]: which file types can be checked and signed, and what each one receives.
+- [[Glossary]]: plain-language definitions of the terms used in the app and this wiki.
 
-### Coming soon
-
-- **Model Cards**: full training data documentation for GBM v4 and UnivFD v10onnx.
-- **Compliance**: local-first data governance, AGPL-3.0-or-later licence obligations, and C2PA conformance statement.
-- **Continuity**: what happens to your protected assets if Jura Labs CIC ever ceases operations.
-- **How It Works**: a guided walkthrough of the verify and protect pipelines for non-technical readers.
+The app's help also has pages on model cards, compliance, continuity and how it works. These are not yet repeated here.
 
 ## Download and install
 
-Installers for macOS (Apple Silicon) and Windows (x64) are available at [juralabs.org/download](https://juralabs.org/download). A Linux installer is planned for a future release.
+Installers for macOS (Apple Silicon), Windows (x64) and Linux (x86_64) are at [juralabs.org/download](https://juralabs.org/download). Each release, with checksums and model cards, is also on [GitHub](https://github.com/Jura-Labs/jura-trace/releases).
 
 ## Source code
 
-The source repository is at [codeberg.org/jura-labs/jura-trace](https://codeberg.org/jura-labs/jura-trace), mirrored read-only at [github.com/Jura-Labs/jura-trace](https://github.com/Jura-Labs/jura-trace). Installers only; source is in the private development repository per the AGPL release model.
+The source code is at [github.com/Jura-Labs/jura-trace-dev](https://github.com/Jura-Labs/jura-trace-dev). Installers are published from [github.com/Jura-Labs/jura-trace](https://github.com/Jura-Labs/jura-trace). The earlier Codeberg repository is archived.
 
 ## Support
 
-Questions, bug reports, and accessibility feedback: [hello@juralabs.org](mailto:hello@juralabs.org)
+Questions, bug reports and accessibility feedback: [hello@juralabs.org](mailto:hello@juralabs.org)
 
 ## Donate
 
-Jura Trace is built by a one-person CIC with no venture funding. If it is useful to you, donations help sustain development: [buy.stripe.com/cNibJ19g473m3v1cj88og00](https://buy.stripe.com/cNibJ19g473m3v1cj88og00)
+Jura Trace is built by a one-person CIC with no venture funding. If it is useful to you, donations help keep it going: [buy.stripe.com/cNibJ19g473m3v1cj88og00](https://buy.stripe.com/cNibJ19g473m3v1cj88og00)
 
 ---
 
-*Last updated 2026-06-04 for Jura Trace v1.0.*
+*Last updated 2026-10-26 for Jura Trace 1.2.0.*
