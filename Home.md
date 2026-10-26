@@ -42,6 +42,7 @@ The command line and API are part of the free Community edition. The full list o
 |---|---|
 | Current release | 1.2.0, 20 October 2026 |
 | Licence | AGPL-3.0-or-later |
+| Cite as | Griffiths, P. (2026). *Jura Trace* (1.2.0). Zenodo. [10.5281/zenodo.23674914](https://doi.org/10.5281/zenodo.23674914) (all versions) |
 | Developer | Jura Labs CIC (UK, Companies House 17117467) |
 | C2PA conformance | Awarded Validator Conformant status on 6 May 2026, against C2PA specification 2.2, for JPEG, PNG, TIFF and WebP (record ID `019d8d83-ed1c-787c-920c-8fad67b55cbe`) |
 | CAI membership | Content Authenticity Initiative member since 28 May 2026 |
